@@ -44,7 +44,6 @@ describe('Headline wiring', () => {
     expect(source).toMatch(/const weekly = usedData \?\? \[\]/)
     expect(source).toMatch(/const five = fiveData \?\? \[\]/)
     expect(source).toMatch(/end - WEEKLY_SMOOTHING_MS,/)
-    expect(source).toMatch(/const out = paceOutSpans\(/)
     expect(source).toMatch(/poolRates\(weekly, five, end, out\)/)
     expect(source).toMatch(/useReadings\(apiBase, readingsQuery\(now, 'fiveHourUsed'\)\)/)
     expect(source).toMatch(

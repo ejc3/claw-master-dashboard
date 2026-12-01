@@ -37,7 +37,6 @@ export {
   type PoolGaps,
   type PoolRates,
   type PoolTone,
-  paceOutSpans,
   poolBurnRate,
   poolForecast,
   poolGaps,
