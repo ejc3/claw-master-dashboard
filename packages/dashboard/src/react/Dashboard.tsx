@@ -15,6 +15,7 @@ import {
   fromFirstBucket,
   HOUR_MS,
   hasHeadroom,
+  measuredBlocked,
   type PoolGaps,
   type ProfileStatus,
   poolGaps,
@@ -372,10 +373,18 @@ function DashboardBody(props: DashboardProps) {
           ),
     [wU, wR, fU, fR, resetsEnd],
   )
-  const rates = useMemo(
-    () => poolRates(usedData ?? [], fiveData ?? [], smoothingRange.end),
-    [usedData, fiveData, smoothingRange.end],
-  )
+  // The hours no subscription could take work say nothing of demand: the pace leaves them out.
+  const rates = useMemo(() => {
+    const weekly = usedData ?? []
+    const five = fiveData ?? []
+    const end = smoothingRange.end
+    const out = measuredBlocked(
+      { stepMs: READINGS_STEP_MS, weeklyUsed: weekly, fiveHourUsed: five },
+      end - WEEKLY_SMOOTHING_MS,
+      end,
+    )
+    return poolRates(weekly, five, end, out)
+  }, [usedData, fiveData, smoothingRange.end])
   const profilesNow = snapshot?.profiles ?? null
   // When no subscription can take work, from both windows at once: the headline.
   // Once a minute, not every second: the simulation steps through a week. Also the moment a

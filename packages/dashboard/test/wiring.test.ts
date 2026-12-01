@@ -40,9 +40,11 @@ describe('Headline wiring', () => {
     // The pace measured at the readings, the forecast run from the clock.
     expect(source).toMatch(/poolGaps\(forecastable, asOf, smoothed, gapsAt\)\.pace/)
     // At the pool's pace, from both windows' readings: the forecast and the advice alike.
-    expect(source).toMatch(
-      /poolRates\(usedData \?\? \[\], fiveData \?\? \[\], smoothingRange\.end\)/,
-    )
+    // Leaving out the hours no subscription could take work.
+    expect(source).toMatch(/const weekly = usedData \?\? \[\]/)
+    expect(source).toMatch(/const five = fiveData \?\? \[\]/)
+    expect(source).toMatch(/end - WEEKLY_SMOOTHING_MS,/)
+    expect(source).toMatch(/poolRates\(weekly, five, end, out\)/)
     expect(source).toMatch(/useReadings\(apiBase, readingsQuery\(now, 'fiveHourUsed'\)\)/)
     expect(source).toMatch(
       /poolPace\(poolGaps\(forecastable, asOf, smoothed, gapsAt\)\.pace, rates\)/,
