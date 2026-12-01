@@ -9,6 +9,7 @@ import {
   measuredBlocked,
   type PoolForecast,
   type ProfileStatus,
+  paceOutSpans,
   poolBurnRate,
   poolForecast,
   poolPace,
@@ -124,10 +125,43 @@ describe('poolBurnRate', () => {
     expect(out).toEqual([{ start: NOW - 12 * HOUR_MS, end: NOW }])
     expect(poolBurnRate(weekly, NOW, 24 * HOUR_MS, out)).toBeCloseTo(1 / 12, 9)
     expect(poolRates(weekly, [], NOW, out).weekly).toBeCloseTo(1 / 12, 9)
-    // Out the whole day: nothing to measure a pace by.
+    // Out the whole day: too little time with tokens, so the pace is as measured.
     expect(
       poolBurnRate(weekly, NOW, 24 * HOUR_MS, [{ start: NOW - 24 * HOUR_MS, end: NOW }]),
-    ).toBeNull()
+    ).toBeCloseTo(1 / 24, 9)
+  })
+
+  it('counts the time out too when under three hours had tokens: those are pent-up demand', () => {
+    // Full for 22.5 hours, reset 1.5 hours ago, then catching up at 0.2 an hour.
+    const points: Array<[number, number]> = []
+    for (let q = 0; q <= 96; q++) {
+      const t = NOW - (96 - q) * 15 * 60_000
+      points.push([t, t < NOW - 1.5 * HOUR_MS ? 1 : 0.2 * ((t - (NOW - 1.5 * HOUR_MS)) / HOUR_MS)])
+    }
+    const out = [{ start: NOW - 24 * HOUR_MS, end: NOW - 1.5 * HOUR_MS }]
+    // As measured: the reset's fall counts its new readings as use (0.3 over the day).
+    expect(poolBurnRate([{ key: 'a', points }], NOW, 24 * HOUR_MS, out)).toBeCloseTo(0.3 / 24, 9)
+    // Three hours open: the out time is left out.
+    const longer = [{ start: NOW - 24 * HOUR_MS, end: NOW - 3 * HOUR_MS }]
+    expect(poolBurnRate([{ key: 'a', points }], NOW, 24 * HOUR_MS, longer)).toBeCloseTo(0.3 / 3, 9)
+  })
+
+  it('ends each out span a step sooner, except one that lasts to now', () => {
+    const step = 10 * 60_000
+    expect(
+      paceOutSpans(
+        [
+          { start: NOW - 10 * HOUR_MS, end: NOW - 8 * HOUR_MS },
+          { start: NOW - 6 * HOUR_MS, end: NOW - 6 * HOUR_MS + step },
+          { start: NOW - HOUR_MS, end: NOW },
+        ],
+        NOW,
+        step,
+      ),
+    ).toEqual([
+      { start: NOW - 10 * HOUR_MS, end: NOW - 8 * HOUR_MS - step },
+      { start: NOW - HOUR_MS, end: NOW },
+    ])
   })
 
   it('is null without an hour of readings', () => {

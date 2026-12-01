@@ -95,8 +95,10 @@ type Readings = ReadonlyArray<{ key: string; points: Array<[EpochMs, number]> }>
  * that joined an hour ago took work the others would have, and its rise over that hour alone would
  * count the pool's demand twice. Every rise counts, however short its readings; the pool's must
  * cover MIN_SMOOTHING_COVERAGE_MS, else null. The time no subscription could take work (`out`,
- * measuredBlocked's spans) is left out of the time measured over: those hours used what was left,
- * not what was asked, so they say nothing of the pace.
+ * paceOutSpans) is left out of the time measured over: those hours used what was left, not what
+ * was asked, so they say nothing of the pace. Unless that leaves under MIN_OPEN_PACE_MS: the first
+ * hour or two after a reset are pent-up demand, so a pace from them alone would run many times too
+ * fast (replayedPace keeps the same floor); then the whole time counts, as measured.
  */
 export function poolBurnRate(
   weekly: Readings,
@@ -114,9 +116,29 @@ export function poolBurnRate(
     first = Math.min(first, r.first)
     last = Math.max(last, r.last)
   }
-  let open = Math.max(0, last - first)
+  const covered = Math.max(0, last - first)
+  if (covered < MIN_SMOOTHING_COVERAGE_MS) return null
+  let open = covered
   for (const b of out) open -= Math.max(0, Math.min(b.end, last) - Math.max(b.start, first))
-  return open < MIN_SMOOTHING_COVERAGE_MS ? null : (rise / open) * HOUR_MS
+  return (open < covered && open < MIN_OPEN_PACE_MS ? rise / covered : rise / open) * HOUR_MS
+}
+
+/** Less time with tokens than this, and the pace counts the time out too (poolBurnRate). */
+export const MIN_OPEN_PACE_MS = 3 * HOUR_MS
+
+/**
+ * The out spans as the pace leaves them out (poolBurnRate): measuredBlocked's, each ending one
+ * reading step sooner, unless it lasts to `to`. A span ends at the first reading below full, and
+ * that reading's rise was used in the step before it: that step had tokens.
+ */
+export function paceOutSpans(
+  spans: ReadonlyArray<{ start: EpochMs; end: EpochMs }>,
+  to: EpochMs,
+  stepMs: number,
+): Array<{ start: EpochMs; end: EpochMs }> {
+  return spans
+    .map((b) => ({ start: b.start, end: b.end >= to ? b.end : b.end - stepMs }))
+    .filter((b) => b.end > b.start)
 }
 
 /**

@@ -18,6 +18,7 @@ import {
   measuredBlocked,
   type PoolGaps,
   type ProfileStatus,
+  paceOutSpans,
   poolGaps,
   poolPace,
   poolRates,
@@ -378,10 +379,14 @@ function DashboardBody(props: DashboardProps) {
     const weekly = usedData ?? []
     const five = fiveData ?? []
     const end = smoothingRange.end
-    const out = measuredBlocked(
-      { stepMs: READINGS_STEP_MS, weeklyUsed: weekly, fiveHourUsed: five },
-      end - WEEKLY_SMOOTHING_MS,
+    const out = paceOutSpans(
+      measuredBlocked(
+        { stepMs: READINGS_STEP_MS, weeklyUsed: weekly, fiveHourUsed: five },
+        end - WEEKLY_SMOOTHING_MS,
+        end,
+      ),
       end,
+      READINGS_STEP_MS,
     )
     return poolRates(weekly, five, end, out)
   }, [usedData, fiveData, smoothingRange.end])
