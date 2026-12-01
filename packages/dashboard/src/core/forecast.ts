@@ -94,18 +94,29 @@ type Readings = ReadonlyArray<{ key: string; points: Array<[EpochMs, number]> }>
  * over the span, over the longest time any of them covers. Not the sum of each one's own rate: one
  * that joined an hour ago took work the others would have, and its rise over that hour alone would
  * count the pool's demand twice. Every rise counts, however short its readings; the pool's must
- * cover MIN_SMOOTHING_COVERAGE_MS, else null.
+ * cover MIN_SMOOTHING_COVERAGE_MS, else null. The time no subscription could take work (`out`,
+ * measuredBlocked's spans) is left out of the time measured over: those hours used what was left,
+ * not what was asked, so they say nothing of the pace.
  */
-export function poolBurnRate(weekly: Readings, now: EpochMs, spanMs: number): number | null {
+export function poolBurnRate(
+  weekly: Readings,
+  now: EpochMs,
+  spanMs: number,
+  out: ReadonlyArray<{ start: EpochMs; end: EpochMs }> = [],
+): number | null {
   let rise = 0
-  let covered = 0
+  let first = Number.POSITIVE_INFINITY
+  let last = Number.NEGATIVE_INFINITY
   for (const s of weekly) {
     const r = riseOver(s.points, now, spanMs, 0)
     if (r === null) continue
     rise += r.rise
-    covered = Math.max(covered, r.coveredMs)
+    first = Math.min(first, r.first)
+    last = Math.max(last, r.last)
   }
-  return covered < MIN_SMOOTHING_COVERAGE_MS ? null : (rise / covered) * HOUR_MS
+  let open = Math.max(0, last - first)
+  for (const b of out) open -= Math.max(0, Math.min(b.end, last) - Math.max(b.start, first))
+  return open < MIN_SMOOTHING_COVERAGE_MS ? null : (rise / open) * HOUR_MS
 }
 
 /**
@@ -165,15 +176,21 @@ function sharedRises(
 
 /** The pool's demand as measured from both windows' readings; null where they cannot tell. */
 export interface PoolRates {
-  /** poolBurnRate over WEEKLY_SMOOTHING_MS. */
+  /** poolBurnRate over WEEKLY_SMOOTHING_MS, leaving out the time the pool was out. */
   weekly: number | null
   /** weekPerFiveHourWindow. */
   weekPerWindow: number | null
 }
 
-export function poolRates(weekly: Readings, fiveHour: Readings, now: EpochMs): PoolRates {
+/** `out`: the time no subscription could take work (measuredBlocked), left out of the pace. */
+export function poolRates(
+  weekly: Readings,
+  fiveHour: Readings,
+  now: EpochMs,
+  out: ReadonlyArray<{ start: EpochMs; end: EpochMs }> = [],
+): PoolRates {
   return {
-    weekly: poolBurnRate(weekly, now, WEEKLY_SMOOTHING_MS),
+    weekly: poolBurnRate(weekly, now, WEEKLY_SMOOTHING_MS, out),
     weekPerWindow: weekPerFiveHourWindow(weekly, fiveHour, now),
   }
 }

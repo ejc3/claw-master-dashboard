@@ -6,6 +6,7 @@ import {
   FIVE_HOURS_MS,
   forecastHeadline,
   HOUR_MS,
+  measuredBlocked,
   type PoolForecast,
   type ProfileStatus,
   poolBurnRate,
@@ -106,6 +107,27 @@ describe('poolBurnRate', () => {
     const flat = rising('a', 24, 0)
     const newcomer = rising('b', 0.5, 0.2)
     expect(poolBurnRate([flat, newcomer], NOW, 24 * HOUR_MS)).toBeCloseTo(0.1 / 24, 9)
+  })
+
+  it('leaves out the time no subscription could take work', () => {
+    // Used up 12 hours ago at 1/12 a week an hour, then full: the last 12 hours used nothing
+    // because nothing was left, not because nobody asked.
+    const points: Array<[number, number]> = []
+    for (let q = 0; q <= 96; q++) points.push([NOW - (96 - q) * 15 * 60_000, Math.min(1, q / 48)])
+    const weekly = [{ key: 'a', points }]
+    expect(poolBurnRate(weekly, NOW, 24 * HOUR_MS)).toBeCloseTo(1 / 24, 9)
+    const out = measuredBlocked(
+      { stepMs: 15 * 60_000, weeklyUsed: weekly, fiveHourUsed: [] },
+      NOW - 24 * HOUR_MS,
+      NOW,
+    )
+    expect(out).toEqual([{ start: NOW - 12 * HOUR_MS, end: NOW }])
+    expect(poolBurnRate(weekly, NOW, 24 * HOUR_MS, out)).toBeCloseTo(1 / 12, 9)
+    expect(poolRates(weekly, [], NOW, out).weekly).toBeCloseTo(1 / 12, 9)
+    // Out the whole day: nothing to measure a pace by.
+    expect(
+      poolBurnRate(weekly, NOW, 24 * HOUR_MS, [{ start: NOW - 24 * HOUR_MS, end: NOW }]),
+    ).toBeNull()
   })
 
   it('is null without an hour of readings', () => {
